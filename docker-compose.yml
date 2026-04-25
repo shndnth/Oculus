@@ -1,0 +1,86 @@
+name: oculus
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - oculus_redis:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: sqlite:///./data/oculus.db
+      REDIS_URL: redis://redis:6379/0
+      REDIS_NAMESPACE: oculus
+      CHALLENGE_SIGNING_SECRET: oculus-local-signing-secret-change-this
+      TELEMETRY_NONCE_SIGNING_SECRET: oculus-local-signing-secret-change-this
+      PRESET_BUNDLE_SIGNING_SECRET: oculus-local-signing-secret-change-this
+      PRESET_BUNDLE_SIGNING_SECRET_ROTATED_AT: "2026-02-01T00:00:00Z"
+      PRESET_BUNDLE_ROTATION_MAX_AGE_DAYS: "90"
+      PRESET_BUNDLE_ROTATION_WARNING_DAYS: "14"
+      PRESET_BUNDLE_MAX_AGE_SECONDS: "2592000"
+      LOG_RETENTION_DAYS: "30"
+      LOG_PURGE_INTERVAL_MINUTES: "60"
+      TELEMETRY_NONCE_REQUIRED: "true"
+      TELEMETRY_NONCE_TTL_SECONDS: "120"
+      ADMIN_KEY_HASH_SECRET: oculus-local-signing-secret-change-this
+      ADMIN_API_KEYS: "oculus-dashboard-read-key|read_stats|id=dashboard_read|status=active|created_at=2026-02-01T00:00:00Z|not_after=2027-02-01T00:00:00Z;oculus-ops-manage-key|read_stats,manage_policy|id=ops_manage|status=active|created_at=2026-02-01T00:00:00Z|not_after=2027-02-01T00:00:00Z"
+      # Allow requests proxied from the test_bed (port 8080) and the frontend (port 5173)
+      CORS_ALLOW_ORIGINS: "http://localhost:5173,http://localhost:8080,http://localhost:3000"
+    volumes:
+      - oculus_data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/v1/health')\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Vite bakes these in at BUILD time - they must be args, not just env vars
+        VITE_API_BASE: /api
+        VITE_ADMIN_API_KEY: oculus-dashboard-read-key
+        VITE_ADMIN_MANAGE_API_KEY: oculus-ops-manage-key
+        # Proxy target used by the Vite dev server inside the container
+        VITE_PROXY_TARGET: http://backend:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  test_bed:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./test_bed:/usr/share/nginx/html:ro
+      - ./test_bed/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
+
+volumes:
+  oculus_data:
+  oculus_redis:

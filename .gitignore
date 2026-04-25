@@ -1,0 +1,51 @@
+# Node.js
+node_modules/
+dist/
+dist-ssr/
+build/
+.npm
+*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.env
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Oculus Data
+backend/data/*.db
+backend/data/*.sqlite
+backend/oculus.db
+
+# OS
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Docker
+.dockerignore
+
+# Test Bed (Local only)
+test_bed/
+
+# Databases
+*.db
+*.sqlite
+
+# Logs
+*.log
